@@ -1,0 +1,10 @@
+# ocr-grade — Gaps
+
+> Written by Claude Fable 5, 2026-07-07. Ranked by severity.
+
+1. **The privacy promise oversimplifies one real data flow.** README says names "are automatically blacked out before anything leaves your computer," but the implementation (documented honestly in `redaction.py` and `docs/data-policy.md`) sends the **unredacted header crop — which contains the student's name/ID — to Mistral once** to locate/read the identity. For GDPR-grade honesty with EU student data, the README's headline should match the data policy's precision, and ideally the header read should get a local-OCR option (tesseract on a crop is trivially cheap) so the promise becomes literally true.
+2. **Mistral retention is an acknowledged open item:** the data policy defers to "your Mistral account settings and their current terms." For real student data in the EU, someone should verify once (zero-retention flag / EU processing) and pin the answer into the doc.
+3. **README is still macOS-first despite the "PC compatibility" commit** — instructions use `Cmd+Space`, `open -e`, `cp`; a Windows teacher can't follow them. Add a parallel PowerShell path (`irm astral.sh/uv/install.ps1`, `notepad .env`).
+4. **Real student data sits in the working tree** (`20 Anonomized Exams.pdf` — 48MB, "anonymized" per filename but verify; `scans/`, `out/`, `exams.zip`). Confirm gitignore coverage (they don't appear in git status — good), and consider moving them out of the repo folder entirely so a future `git add -A` or repo share can't leak them.
+5. **Redaction robustness is config-shaped:** a fixed header band (default top 18%) + regex leak-catcher assumes exams put identity at the top. A student writing their name mid-page defeats it. The report/QC step should surface "identity text detected outside header" loudly (verify `reporting.py` does) — this is the failure mode that actually matters in production.
+6. Minor: no license file mentioned in the docs trim; `.command` launcher + `cleanup.command` are Mac artifacts sitting in a "PC-compatible" repo.

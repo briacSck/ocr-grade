@@ -81,6 +81,40 @@ def test_run_batch_produces_pdf_and_report(tmp_path: Path) -> None:
     assert "0.0040" in report_md
 
 
+def test_run_batch_pads_all_outputs_to_uniform_length(tmp_path: Path) -> None:
+    # Two students with different physical page counts must yield PDFs of the same
+    # length so Gradescope's per-question template lines up for everyone.
+    scans = tmp_path / "scans"
+    scans.mkdir()
+    for name, pages in (("A.pdf", 2), ("B.pdf", 4)):
+        c = canvas.Canvas(str(scans / name), pagesize=letter)
+        for i in range(pages):
+            c.drawString(72, 400, f"{name} body page {i + 1}")
+            c.showPage()
+        c.save()
+
+    settings = Settings(
+        input_dir=scans,
+        output_dir=tmp_path / "out",
+        cache_dir=tmp_path / "cache",
+        course_preset="PE101",
+        dpi=150,
+        mistral={"api_key": "test", "model": "mistral-ocr-test"},
+        redaction={"regex_patterns": [r"SID[:\s]*\d{7,10}"]},
+        preprocess_steps={"deskew": False, "denoise": False, "contrast": False},
+    )
+
+    report = pipeline.run_batch(settings, backend=FakeBackend(), header_ocr=FakeHeader())
+
+    assert len(report.outputs) == 2
+    page_counts = []
+    for out in report.outputs:
+        with fitz.open(out) as doc:
+            page_counts.append(doc.page_count)
+    # max exam is 4 physical pages -> 2 * 4 = 8 output pages for both students.
+    assert page_counts == [8, 8]
+
+
 def test_run_batch_records_failures_and_continues(tmp_path: Path) -> None:
     settings = _make_settings(tmp_path)
 
