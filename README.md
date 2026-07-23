@@ -104,6 +104,23 @@ done:
 
 ---
 
+## Keeping the app up to date
+
+Once in a while you'll be sent an updated version with fixes or improvements.
+Updating is one step:
+
+1. Double-click **`update.command`** in the `ocr-grade` folder.
+2. A Terminal window opens, downloads the newest version, and tells you when it's
+   done. Close it when it says so — that's it.
+3. The first time, your Mac may say the file is from an "unidentified developer."
+   If so: **right-click `update.command` → Open → Open**. You only do that once.
+
+Your login, your Mistral key, and anything you've already downloaded are kept — the
+update only replaces the app itself. Afterwards, start the app as usual by
+double-clicking `start.command`.
+
+---
+
 ## Privacy
 
 Each student's name and ID are blacked out on your computer **before** any page is sent
