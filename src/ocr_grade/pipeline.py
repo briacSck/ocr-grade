@@ -24,7 +24,7 @@ from .ingestion import ExamFile, ValidationStatus, discover
 from .ocr.base import OCRBackend, PageMeta
 from .ocr.cache import OCRCache, _cache_key
 from .ocr.mistral import MistralOCRBackend
-from .pdf_assembler import PageTranscript, build_interleaved
+from .pdf_assembler import MAX_OUTPUT_BYTES, PageTranscript, build_interleaved
 from .postprocess import clean_text, split_prompt_and_answer
 from .preprocess import PageImage, clean, rasterize, rotate_image
 from .redaction import HeaderOCR, detect_orientation, mask
@@ -107,6 +107,7 @@ def _process_exam(
     failures: list[Failure],
     on_page: OnPage | None,
     pages_done: int,
+    target_pages: int = 0,
 ) -> tuple[list[Path], int]:
     """Process every page of one exam and assemble its interleaved PDF."""
     try:
@@ -153,7 +154,22 @@ def _process_exam(
         identity_sidecars=sidecars,
         course=settings.course_preset,
         scan_rotation=rotation,
+        target_pages=target_pages or None,
     )
+    for out in outputs:
+        if out.stat().st_size > MAX_OUTPUT_BYTES:
+            mb = out.stat().st_size / 1024 / 1024
+            limit_mb = MAX_OUTPUT_BYTES // 1024 // 1024
+            failures.append(
+                Failure(
+                    exam=exam.path.name,
+                    page=None,
+                    reason=(
+                        f"output {out.name} is {mb:.0f} MB after maximum downsampling "
+                        f"(> {limit_mb} MB); Gradescope upload may reject it."
+                    ),
+                )
+            )
     return outputs, pages_done
 
 
@@ -179,12 +195,17 @@ def run_batch(
         if e.status != ValidationStatus.OK
     ]
 
+    ok = _ok_exams(exams)
+    # Batch-wide maximum exam length: every student's PDF is padded up to this so
+    # all Gradescope uploads share one page count (see pdf_assembler._assemble).
+    target_pages = max((e.page_count for e in ok), default=0)
+
     outputs: list[Path] = []
     pages_done = 0
     start = time.perf_counter()
-    for exam in _ok_exams(exams):
+    for exam in ok:
         exam_outputs, pages_done = _process_exam(
-            exam, settings, backend, cache, header_ocr, failures, on_page, pages_done
+            exam, settings, backend, cache, header_ocr, failures, on_page, pages_done, target_pages
         )
         outputs.extend(exam_outputs)
     wall_seconds = time.perf_counter() - start

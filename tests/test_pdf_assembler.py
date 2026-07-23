@@ -54,18 +54,40 @@ def test_student_id_from_sidecar(exam, tmp_path: Path) -> None:
     assert out[0].name == "PE101_PE101_3041234.pdf"
 
 
-def test_size_guard_splits_into_two_parts(exam, tmp_path: Path) -> None:
+def test_size_guard_stays_single_file(exam, tmp_path: Path) -> None:
+    # Even with an impossibly small ceiling the output is never split (splitting
+    # would break the batch-uniform page count); it downsamples and stays one file.
     out = build_interleaved(
         exam, _transcripts(), tmp_path / "out", student_id="30412345", max_bytes=2000
     )
 
-    assert [p.name for p in out] == [
-        "PE101_PE101_30412345_part1.pdf",
-        "PE101_PE101_30412345_part2.pdf",
+    assert [p.name for p in out] == ["PE101_PE101_30412345.pdf"]
+    with fitz.open(out[0]) as doc:
+        assert doc.page_count == 4  # structure preserved: 2 scans + 2 transcripts
+
+
+def test_transcript_forced_to_single_page(exam, tmp_path: Path) -> None:
+    # A page with far more text than fits at full size must still render as exactly
+    # one transcript page, so the total page count stays deterministic.
+    verbose = [
+        PageTranscript(page_number=1, answer="Lorem ipsum dolor sit amet. " * 400),
+        PageTranscript(page_number=2, answer="Short."),
     ]
-    for part in out:
-        with fitz.open(part) as doc:
-            assert doc.page_count >= 2
+    out = build_interleaved(exam, verbose, tmp_path / "out", student_id="30412345")
+
+    with fitz.open(out[0]) as doc:
+        assert doc.page_count == 4  # 2 scans + 2 transcripts (1 each), never spills
+
+
+def test_pads_short_exam_to_target_length(exam, tmp_path: Path) -> None:
+    # exam has 2 physical pages (-> 4 interleaved pages); target of 4 exam-pages
+    # pads it up to 8 output pages with blank (scan, transcript) pairs.
+    out = build_interleaved(
+        exam, _transcripts(), tmp_path / "out", student_id="30412345", target_pages=4
+    )
+
+    with fitz.open(out[0]) as doc:
+        assert doc.page_count == 8
 
 
 def test_filename_sanitize() -> None:
